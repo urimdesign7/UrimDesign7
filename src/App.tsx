@@ -529,7 +529,7 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Primary CTA + YouTube Channel Icon + Admin Settings Icon */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={scrollToContact}
@@ -543,12 +543,12 @@ export default function App() {
               rel="noopener noreferrer"
               aria-label="UrimDesign7 유튜브 채널"
               title="UrimDesign7 유튜브 채널"
-              className="inline-flex items-center justify-center text-[#FF0000] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0"
+              className="inline-flex items-center justify-center p-1 text-[#FF0000] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0"
             >
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
-                className="h-8 w-8 fill-current"
+                className="h-6 w-6 fill-current"
               >
                 <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
               </svg>
@@ -559,11 +559,11 @@ export default function App() {
               aria-label="프로젝트 관리 페이지"
               aria-pressed={isAdminView}
               title={isAdminView ? '쇼케이스로 돌아가기' : '프로젝트 관리 페이지'}
-              className={`inline-flex items-center justify-center transition-all hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center p-1 transition-all hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0 cursor-pointer ${
                 isAdminView ? 'text-[#1E40AF]' : 'text-slate-600 hover:text-[#0F172A]'
               }`}
             >
-              <Settings className="h-6 w-6" />
+              <Settings className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -622,7 +622,7 @@ export default function App() {
               transition={{ duration: 0.45 }}
               className="mb-5 text-xs font-semibold tracking-[0.14em] text-neutral-300"
             >
-              AI 1인 기업 · WEB 기획.설계 &amp; 마케팅 및 AI 서비스
+              AI 1인 기업 · AI 서비스 &amp; WEB 기획.설계 및 마케팅
             </motion.p>
 
             <motion.h1
@@ -634,7 +634,7 @@ export default function App() {
               AI 1인 기업
               <br />
               <span className="mt-1 inline-block text-[#93C5FD]">
-                Web 기획.설계 &amp; 마케팅 및 AI 서비스
+                AI 서비스 &amp; Web 기획.설계 및 마케팅
               </span>
             </motion.h1>
 
