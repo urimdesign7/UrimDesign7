@@ -30,6 +30,7 @@ import {
   signInWithGoogle,
   signOutAdmin,
 } from './lib/firebase';
+import { resolveAssetUrl } from './lib/assetUrl';
 import { ShowcaseCard } from './components/ShowcaseCard';
 import { ProjectModal } from './components/ProjectModal';
 import { AiServiceSection } from './components/AiServiceSection';
@@ -601,7 +602,7 @@ export default function App() {
             <AnimatePresence mode="sync">
               <motion.img
                 key={HERO_SLIDES[heroSlideIndex].src}
-                src={HERO_SLIDES[heroSlideIndex].src}
+                src={resolveAssetUrl(HERO_SLIDES[heroSlideIndex].src)}
                 alt={HERO_SLIDES[heroSlideIndex].alt}
                 referrerPolicy="no-referrer"
                 initial={{ opacity: 0, scale: 1.03 }}
@@ -806,7 +807,7 @@ export default function App() {
           >
             <div className="relative aspect-video overflow-hidden bg-neutral-100 lg:col-span-7 lg:aspect-auto lg:min-h-[340px]">
               <img
-                src={featuredProject.images[0]}
+                src={resolveAssetUrl(featuredProject.images[0])}
                 alt={featuredProject.title}
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"

@@ -17,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { CATEGORIES, type ProjectCategory, type ProjectItem } from '../data/projects';
+import { resolveAssetUrl } from '../lib/assetUrl';
 
 const EDITABLE_CATEGORIES: Exclude<ProjectCategory, '전체'>[] = CATEGORIES.filter(
   (c): c is Exclude<ProjectCategory, '전체'> => c !== '전체'
@@ -482,7 +483,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <div className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
                       {item.images[0] ? (
                         <img
-                          src={item.images[0]}
+                          src={resolveAssetUrl(item.images[0])}
                           alt={item.title}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover object-top"
@@ -817,7 +818,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     >
                       <div className="relative aspect-video bg-slate-100">
                         <img
-                          src={src}
+                          src={resolveAssetUrl(src)}
                           alt={`첨부 화면 ${idx + 1}`}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover object-top"

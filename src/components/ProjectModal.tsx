@@ -10,6 +10,7 @@ import {
   Layers,
 } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
+import { resolveAssetUrl } from '../lib/assetUrl';
 
 interface ProjectModalProps {
   project: ProjectItem | null;
@@ -102,7 +103,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose }) 
               <div className="relative aspect-video w-full border-b border-slate-200 bg-slate-100">
                 {project.images[activeIndex] && !imgError ? (
                   <img
-                    src={project.images[activeIndex]}
+                    src={resolveAssetUrl(project.images[activeIndex])}
                     alt={`${project.title} 화면 ${activeIndex + 1}`}
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
@@ -159,7 +160,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose }) 
                       }`}
                     >
                       <img
-                        src={img}
+                        src={resolveAssetUrl(img)}
                         alt={`미리보기 ${idx + 1}`}
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover object-top"

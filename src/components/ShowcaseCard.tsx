@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { ArrowUpRight, Layers, Globe } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
+import { resolveAssetUrl } from '../lib/assetUrl';
 
 interface ShowcaseCardProps {
   project: ProjectItem;
@@ -72,7 +73,7 @@ export const ShowcaseCard: React.FC<ShowcaseCardProps> = ({ project, onSelect })
       <div className="relative aspect-video w-full overflow-hidden bg-neutral-100 border-b border-neutral-100">
         {primaryImage && !imgError ? (
           <img
-            src={primaryImage}
+            src={resolveAssetUrl(primaryImage)}
             alt={project.title}
             loading="lazy"
             referrerPolicy="no-referrer"
