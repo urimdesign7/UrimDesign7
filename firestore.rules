@@ -1,0 +1,136 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'urimdesign7@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['보안 · 기관', '대학 · 교육', '기업 · 커머스', '선교 · 단체', '공공 · CMS · MIS'];
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'client',
+          'tool',
+          'scope',
+          'category',
+          'summary',
+          'images',
+          'featured',
+          'sortOrder',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'client',
+          'tool',
+          'scope',
+          'category',
+          'summary',
+          'liveUrl',
+          'modules',
+          'images',
+          'featured',
+          'sortOrder',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.client is string && data.client.size() >= 1 && data.client.size() <= 120
+        && data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 180
+        && data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 160
+        && data.category is string && isValidCategory(data.category)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000
+        && (!('liveUrl' in data) || (data.liveUrl is string && data.liveUrl.size() <= 500))
+        && (!('modules' in data) || (
+          data.modules is list
+          && data.modules.size() <= 12
+          && (data.modules.size() == 0 || (data.modules[0] is string && data.modules[0].size() <= 120))
+        ))
+        && data.images is list
+        && data.images.size() <= 8
+        && (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 400000))
+        && data.featured is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Connection validation document
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Admin allowlist (PII isolated; client writes prohibited)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Portfolio projects: public showcase read, verified admin-only write
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == projectId;
+      allow update: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'client',
+          'tool',
+          'scope',
+          'category',
+          'summary',
+          'liveUrl',
+          'modules',
+          'images',
+          'featured',
+          'sortOrder',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+  }
+}

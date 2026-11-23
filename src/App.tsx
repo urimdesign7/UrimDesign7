@@ -1,6 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'motion/react';
-import { ArrowDown, ArrowUpRight, ExternalLink, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, ExternalLink, Search, Settings, X } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import {
   CAPABILITIES,
   CATEGORIES,
@@ -9,11 +21,47 @@ import {
   type ProjectCategory,
   type ProjectItem,
 } from './data/projects';
+import {
+  auth,
+  checkIsAdminUser,
+  db,
+  handleFirestoreError,
+  OperationType,
+  signInWithGoogle,
+  signOutAdmin,
+} from './lib/firebase';
 import { ShowcaseCard } from './components/ShowcaseCard';
 import { ProjectModal } from './components/ProjectModal';
 import { AiServiceSection } from './components/AiServiceSection';
 import { MarketingSection } from './components/MarketingSection';
 import { InquirySection } from './components/InquirySection';
+import { AdminPage } from './components/AdminPage';
+import { AdminLoginGate } from './components/AdminLoginGate';
+
+function toFirestoreProjectPayload(
+  project: ProjectItem,
+  sortOrder: number,
+  uid: string
+) {
+  return {
+    id: project.id,
+    title: project.title,
+    client: project.client,
+    tool: project.tool,
+    scope: project.scope,
+    category: project.category,
+    summary: project.summary,
+    ...(project.liveUrl ? { liveUrl: project.liveUrl } : {}),
+    ...(project.modules && project.modules.length > 0
+      ? { modules: project.modules }
+      : {}),
+    images: project.images,
+    featured: Boolean(project.featured),
+    sortOrder,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  };
+}
 
 const HERO_SLIDES = [
   {
@@ -34,6 +82,15 @@ const HERO_SLIDES = [
 ];
 
 export default function App() {
+  const [projects, setProjects] = useState<ProjectItem[]>(PROJECTS);
+  const [firestoreEmpty, setFirestoreEmpty] = useState<boolean>(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [isAdminView, setIsAdminView] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('admin') === '1';
+  });
   const [activeCategory, setActiveCategory] = useState<ProjectCategory>('전체');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
@@ -51,13 +108,241 @@ export default function App() {
     return () => clearInterval(timer);
   }, [heroSlideIndex]);
 
+  // Listen to Firebase Auth state and verify admin access
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      if (!user) {
+        setIsAdmin(false);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const adminOk = await checkIsAdminUser(user);
+        setIsAdmin(adminOk);
+      } catch {
+        setIsAdmin(false);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Subscribe to public portfolio projects from Firestore
+  useEffect(() => {
+    const path = 'projects';
+    const q = query(collection(db, path), orderBy('sortOrder', 'asc'));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (snapshot.empty) {
+          setFirestoreEmpty(true);
+          setProjects(PROJECTS);
+          return;
+        }
+        setFirestoreEmpty(false);
+        const loaded: ProjectItem[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            title: String(data.title || ''),
+            client: String(data.client || ''),
+            tool: String(data.tool || ''),
+            scope: String(data.scope || ''),
+            category: data.category as Exclude<ProjectCategory, '전체'>,
+            summary: String(data.summary || ''),
+            ...(data.liveUrl ? { liveUrl: String(data.liveUrl) } : {}),
+            ...(Array.isArray(data.modules) && data.modules.length > 0
+              ? { modules: data.modules.map(String) }
+              : {}),
+            images: Array.isArray(data.images) ? data.images.map(String) : [],
+            featured: Boolean(data.featured),
+          };
+        });
+        setProjects(loaded);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  // Bootstrap default projects into Firestore on first verified admin sign-in
+  useEffect(() => {
+    if (!authReady || !isAdmin || !currentUser || !firestoreEmpty) return;
+    let cancelled = false;
+    const seedDefaults = async () => {
+      const batch = writeBatch(db);
+      PROJECTS.forEach((proj, idx) => {
+        batch.set(
+          doc(db, 'projects', proj.id),
+          toFirestoreProjectPayload(proj, idx, currentUser.uid)
+        );
+      });
+      try {
+        await batch.commit();
+      } catch (error) {
+        if (!cancelled) {
+          handleFirestoreError(error, OperationType.WRITE, 'projects');
+        }
+      }
+    };
+    void seedDefaults();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAdmin, currentUser, firestoreEmpty]);
+
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get('project');
     if (param) {
-      const found = PROJECTS.find((p) => p.id === param);
+      const found = projects.find((p) => p.id === param);
       if (found) setSelectedProject(found);
     }
+  }, [projects]);
+
+  const handleSaveProject = useCallback(
+    async (project: ProjectItem, isNew: boolean) => {
+      if (!currentUser || !isAdmin) {
+        return { ok: false, error: '관리자 로그인이 필요합니다.' };
+      }
+      const path = `projects/${project.id}`;
+      try {
+        const batch = writeBatch(db);
+        const existingIndex = projects.findIndex((p) => p.id === project.id);
+        const sortOrder = isNew ? 0 : existingIndex >= 0 ? existingIndex : projects.length;
+
+        if (isNew) {
+          projects.forEach((p, idx) => {
+            batch.set(
+              doc(db, 'projects', p.id),
+              toFirestoreProjectPayload(
+                project.featured ? { ...p, featured: false } : p,
+                idx + 1,
+                currentUser.uid
+              )
+            );
+          });
+        } else if (project.featured) {
+          projects.forEach((p, idx) => {
+            if (p.id !== project.id && p.featured) {
+              batch.set(
+                doc(db, 'projects', p.id),
+                toFirestoreProjectPayload({ ...p, featured: false }, idx, currentUser.uid)
+              );
+            }
+          });
+        }
+
+        batch.set(
+          doc(db, 'projects', project.id),
+          toFirestoreProjectPayload(project, sortOrder, currentUser.uid)
+        );
+
+        await batch.commit();
+        return { ok: true };
+      } catch (error) {
+        handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+      }
+    },
+    [currentUser, isAdmin, projects]
+  );
+
+  const handleDeleteProject = useCallback(
+    async (id: string) => {
+      if (!currentUser || !isAdmin) return;
+      const path = `projects/${id}`;
+      try {
+        await deleteDoc(doc(db, 'projects', id));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+    [currentUser, isAdmin]
+  );
+
+  const handleSetFeatured = useCallback(
+    async (id: string) => {
+      if (!currentUser || !isAdmin) return;
+      const path = `projects/${id}`;
+      try {
+        const batch = writeBatch(db);
+        projects.forEach((p, idx) => {
+          const nextFeatured = p.id === id;
+          if (Boolean(p.featured) !== nextFeatured) {
+            batch.set(
+              doc(db, 'projects', p.id),
+              toFirestoreProjectPayload({ ...p, featured: nextFeatured }, idx, currentUser.uid)
+            );
+          }
+        });
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [currentUser, isAdmin, projects]
+  );
+
+  const handleResetDefaults = useCallback(async () => {
+    if (!currentUser || !isAdmin) return;
+    try {
+      const batch = writeBatch(db);
+      const defaultIds = new Set(PROJECTS.map((p) => p.id));
+      for (const existingProj of projects) {
+        if (!defaultIds.has(existingProj.id)) {
+          batch.delete(doc(db, 'projects', existingProj.id));
+        }
+      }
+      PROJECTS.forEach((proj, idx) => {
+        batch.set(
+          doc(db, 'projects', proj.id),
+          toFirestoreProjectPayload(proj, idx, currentUser.uid)
+        );
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'projects');
+    }
+  }, [currentUser, isAdmin, projects]);
+
+  const handleAdminSignIn = useCallback(async () => {
+    await signInWithGoogle();
   }, []);
+
+  const handleAdminSignOut = useCallback(async () => {
+    await signOutAdmin();
+  }, []);
+
+  const openAdminPage = useCallback(() => {
+    setSelectedProject(null);
+    setIsAdminView(true);
+    const url = new URL(window.location.href);
+    url.searchParams.set('admin', '1');
+    url.searchParams.delete('project');
+    window.history.replaceState(null, '', url.toString());
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const closeAdminPage = useCallback(
+    (openProjectId?: string) => {
+      setIsAdminView(false);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('admin');
+      if (openProjectId) {
+        const found = projects.find((p) => p.id === openProjectId);
+        if (found) {
+          setSelectedProject(found);
+          url.searchParams.set('project', openProjectId);
+        }
+      }
+      window.history.replaceState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [projects]
+  );
 
   const handleOpenProject = useCallback((project: ProjectItem) => {
     setSelectedProject(project);
@@ -74,28 +359,31 @@ export default function App() {
   }, []);
 
   const handleSelectInquiryScope = useCallback((scope: string) => {
+    setIsAdminView(false);
     setPreselectedScope(scope);
-    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => {
+      document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   }, []);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<ProjectCategory, number> = {
-      전체: PROJECTS.length,
+      전체: projects.length,
       '보안 · 기관': 0,
       '대학 · 교육': 0,
       '기업 · 커머스': 0,
       '선교 · 단체': 0,
       '공공 · CMS · MIS': 0,
     };
-    for (const p of PROJECTS) {
+    for (const p of projects) {
       counts[p.category] += 1;
     }
     return counts;
-  }, []);
+  }, [projects]);
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return PROJECTS.filter((p) => {
+    return projects.filter((p) => {
       const matchesCat = activeCategory === '전체' || p.category === activeCategory;
       if (!matchesCat) return false;
       if (!q) return true;
@@ -107,12 +395,33 @@ export default function App() {
         p.summary.toLowerCase().includes(q)
       );
     });
-  }, [activeCategory, searchQuery]);
+  }, [projects, activeCategory, searchQuery]);
 
   const featuredProject = useMemo(
-    () => PROJECTS.find((p) => p.featured) || PROJECTS[0],
-    []
+    () => projects.find((p) => p.featured) || projects[0] || null,
+    [projects]
   );
+
+  const marqueeCompanies = useMemo(() => {
+    const combined = [...MARQUEE_ITEMS];
+    for (const p of projects) {
+      if (p.client && !combined.some((c) => c.includes(p.client) || p.client.includes(c))) {
+        combined.push(p.client);
+      }
+    }
+    return combined;
+  }, [projects]);
+
+  const navigateToSection = (sectionId: string) => {
+    if (isAdminView) {
+      closeAdminPage();
+      setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      return;
+    }
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const scrollToProjects = () => {
     gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -123,7 +432,7 @@ export default function App() {
   };
 
   const scrollToContact = () => {
-    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    navigateToSection('contact');
   };
 
   return (
@@ -141,6 +450,12 @@ export default function App() {
           {/* Zone 1: Brand Wordmark */}
           <a
             href="#top"
+            onClick={(e) => {
+              if (isAdminView) {
+                e.preventDefault();
+                closeAdminPage();
+              }
+            }}
             className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 md:text-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md"
           >
             UrimDesign7
@@ -153,37 +468,67 @@ export default function App() {
           >
             <a
               href="#projects"
+              onClick={(e) => {
+                if (isAdminView) {
+                  e.preventDefault();
+                  navigateToSection('projects');
+                }
+              }}
               className="hover:text-[#0A0A0A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               프로젝트
             </a>
             <a
               href="#ai-service"
+              onClick={(e) => {
+                if (isAdminView) {
+                  e.preventDefault();
+                  navigateToSection('ai-service');
+                }
+              }}
               className="hover:text-[#0A0A0A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               AI 서비스
             </a>
             <a
               href="#marketing"
+              onClick={(e) => {
+                if (isAdminView) {
+                  e.preventDefault();
+                  navigateToSection('marketing');
+                }
+              }}
               className="hover:text-[#0A0A0A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               홍보 마케팅
             </a>
             <a
               href="#capabilities"
+              onClick={(e) => {
+                if (isAdminView) {
+                  e.preventDefault();
+                  navigateToSection('capabilities');
+                }
+              }}
               className="hover:text-[#0A0A0A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               수행 역량
             </a>
             <a
               href="#contact"
+              onClick={(e) => {
+                if (isAdminView) {
+                  e.preventDefault();
+                  navigateToSection('contact');
+                }
+              }}
               className="hover:text-[#0A0A0A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               문의하기
             </a>
           </nav>
 
-          {/* Zone 3: Primary CTA + YouTube Channel Icon Link */}
+          {/* Zone 3: Primary CTA + YouTube Channel Icon + Admin Settings Icon */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
@@ -208,10 +553,46 @@ export default function App() {
                 <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
               </svg>
             </a>
+            <button
+              type="button"
+              onClick={() => (isAdminView ? closeAdminPage() : openAdminPage())}
+              aria-label="프로젝트 관리 페이지"
+              aria-pressed={isAdminView}
+              title={isAdminView ? '쇼케이스로 돌아가기' : '프로젝트 관리 페이지'}
+              className={`inline-flex items-center justify-center transition-all hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0 cursor-pointer ${
+                isAdminView ? 'text-[#1E40AF]' : 'text-slate-600 hover:text-[#0F172A]'
+              }`}
+            >
+              <Settings className="h-6 w-6" />
+            </button>
           </div>
         </div>
       </header>
 
+      {isAdminView ? (
+        authReady && currentUser && isAdmin ? (
+          <AdminPage
+            projects={projects}
+            adminEmail={currentUser.email || ''}
+            onSaveProject={handleSaveProject}
+            onDeleteProject={handleDeleteProject}
+            onSetFeatured={handleSetFeatured}
+            onResetDefaults={handleResetDefaults}
+            onSignOut={handleAdminSignOut}
+            onBackToShowcase={closeAdminPage}
+          />
+        ) : (
+          <AdminLoginGate
+            user={currentUser}
+            authReady={authReady}
+            isAdmin={isAdmin}
+            onSignIn={handleAdminSignIn}
+            onSignOut={handleAdminSignOut}
+            onBackToShowcase={() => closeAdminPage()}
+          />
+        )
+      ) : (
+        <>
       <main id="top">
         {/* Hero Section with 3-Second IT Specialist Background Slideshow */}
         <section className="relative overflow-hidden border-b border-neutral-800 bg-[#0B0F17] pt-20 pb-16 text-white md:pt-28 md:pb-24">
@@ -367,7 +748,7 @@ export default function App() {
                   aria-hidden={track === 1}
                   className="flex shrink-0 items-center"
                 >
-                  {MARQUEE_ITEMS.map((company) => (
+                  {marqueeCompanies.map((company) => (
                     <span
                       key={`${track}-${company}`}
                       className="inline-flex items-center whitespace-nowrap"
@@ -395,15 +776,16 @@ export default function App() {
           </p>
           <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-neutral-600 md:text-base">
             엔터프라이즈 보안 사이트부터 공공기관 CMS, 대학 포털, 선교 단체, MIS 전사 시스템까지 —
-            실제 현장에서 검증된 {PROJECTS.length}건의 웹 구축 실적과 AI 1인 기업 홍보 실행 체계를 확인하세요.
+            실제 현장에서 검증된 {projects.length}건의 웹 구축 실적과 AI 1인 기업 홍보 실행 체계를 확인하세요.
           </p>
         </section>
 
         {/* Featured Flagship Spotlight (1.3fr 1fr Asymmetric Split) */}
+        {featuredProject && (
         <section id="featured" className="mx-auto mb-14 max-w-6xl px-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-lg font-bold tracking-tight text-[#0A0A0A]">
-              대표 Web Site 기획 및 설계 사례
+              Web Site 기획 및 설계 사례
             </h2>
             <span className="text-xs font-medium text-neutral-500">
               {featuredProject.client} · {featuredProject.tool}
@@ -482,6 +864,7 @@ export default function App() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Projects Anchor + Filter Bar */}
         <div id="projects" ref={gridRef} className="scroll-mt-16">
@@ -673,6 +1056,8 @@ export default function App() {
 
       {/* Interactive Project Detail Modal */}
       <ProjectModal project={selectedProject} onClose={handleCloseProject} />
+        </>
+      )}
     </div>
   );
 }

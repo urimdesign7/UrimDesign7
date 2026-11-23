@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Portfolio Project",
+      "description": "A showcase web planning, architecture, or development project displayed on the UrimDesign7 portfolio.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique project slug identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project display title",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "client": {
+          "type": "string",
+          "description": "Client or organization name",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tool": {
+          "type": "string",
+          "description": "Tech stack and development tools",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "scope": {
+          "type": "string",
+          "description": "Role and project scope",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Domain category",
+          "enum": [
+            "보안 · 기관",
+            "대학 · 교육",
+            "기업 · 커머스",
+            "선교 · 단체",
+            "공공 · CMS · MIS"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "description": "Project overview summary",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "liveUrl": {
+          "type": "string",
+          "description": "Optional live website URL",
+          "maxLength": 500
+        },
+        "modules": {
+          "type": "array",
+          "description": "Optional list of key modules or architecture components"
+        },
+        "images": {
+          "type": "array",
+          "description": "List of project screenshot URLs or paths"
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this project is highlighted in the spotlight section"
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display sort priority (lower numbers appear first)"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified administrator who last wrote this record",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "client",
+        "tool",
+        "scope",
+        "category",
+        "summary",
+        "images",
+        "featured",
+        "sortOrder",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Explicitly authorized administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Publicly readable portfolio projects managed exclusively by verified admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Administrator allowlist collection; private to admins only."
+    }
+  }
+}
