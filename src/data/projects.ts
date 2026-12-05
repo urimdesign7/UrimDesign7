@@ -71,6 +71,29 @@ export const PROJECTS: ProjectItem[] = [
     ],
   },
   {
+    id: 'urimhouse-atelier',
+    title: '우림하우스 — 쌀 브레드 & 쌀 구움과자',
+    client: '우림하우스 공방 (@urimday)',
+    tool: 'React · TypeScript · Tailwind CSS · Firebase · Vite',
+    scope: '기획, 설계, 디자인, 풀스택 개발, 배포',
+    category: '기업 · 커머스',
+    summary:
+      '순수 국내산 쌀 글루텐 프리 디저트와 비건 통밀빵을 굽는 우림하우스 공방(@urimday) 공식 웹사이트 구축. 시그니처 쌀 케이크·구움과자 쇼케이스, 베이킹 클래스 커리큘럼·FAQ, 공방 일기, Google 로그인 기반 클래스 문의 접수 및 관리자 문의 관리 기능을 구현했습니다.',
+    liveUrl: 'https://urimdesign7.github.io/urimhouse/',
+    modules: [
+      '시그니처 쌀 케이크 · 구움과자',
+      '베이킹 클래스 · FAQ',
+      '공방 일기 · 레시피',
+      'Google 로그인 클래스 문의',
+      '관리자 문의 관리',
+    ],
+    images: [
+      '/projects/proj_19_urimhouse_1.jpg',
+      '/projects/proj_20_urimhouse_2.jpg',
+      '/projects/proj_21_urimhouse_3.jpg',
+    ],
+  },
+  {
     id: 'pentasecurity-multi',
     title: '펜타시큐리티 사이트 구축 외 다수',
     client: '펜타시큐리티',
@@ -228,6 +251,7 @@ export const MARQUEE_ITEMS = [
   '중국 연변과기대학',
   '몽골 통야호 대학',
   'PGI 선교회',
+  '우림하우스 (@urimday)',
 ];
 
 export const CAPABILITIES = [
@@ -236,7 +260,7 @@ export const CAPABILITIES = [
     title: 'Web Site 기획 및 정보구조(IA) 설계',
     description:
       '비즈니스 목표와 사용자 여정을 분석해 메뉴 트리, 화면 설계서(IA), 기능 명세를 명확히 구조화합니다.',
-    evidence: '전체 14개 프로젝트 기획·설계 리드',
+    evidence: '전체 15개 프로젝트 기획·설계 리드',
   },
   {
     number: '02.',

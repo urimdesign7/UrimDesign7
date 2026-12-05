@@ -85,6 +85,8 @@ const HERO_SLIDES = [
 export default function App() {
   const [projects, setProjects] = useState<ProjectItem[]>(PROJECTS);
   const [firestoreEmpty, setFirestoreEmpty] = useState<boolean>(false);
+  const [firestoreLoaded, setFirestoreLoaded] = useState<boolean>(false);
+  const [hasUrimhouseInFirestore, setHasUrimhouseInFirestore] = useState<boolean>(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
@@ -98,6 +100,7 @@ export default function App() {
   const [preselectedScope, setPreselectedScope] = useState<string | undefined>(undefined);
   const [heroSlideIndex, setHeroSlideIndex] = useState(0);
   const gridRef = useRef<HTMLDivElement>(null);
+  const urimhouseSyncInFlightRef = useRef<boolean>(false);
 
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
@@ -137,8 +140,10 @@ export default function App() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        setFirestoreLoaded(true);
         if (snapshot.empty) {
           setFirestoreEmpty(true);
+          setHasUrimhouseInFirestore(false);
           setProjects(PROJECTS);
           return;
         }
@@ -161,6 +166,26 @@ export default function App() {
             featured: Boolean(data.featured),
           };
         });
+
+        const hasUrimhouse = loaded.some((p) => p.id === 'urimhouse-atelier');
+        setHasUrimhouseInFirestore(hasUrimhouse);
+
+        let isDeletedByAdmin = false;
+        try {
+          isDeletedByAdmin = window.localStorage.getItem('urim_deleted_urimhouse_v1') === '1';
+        } catch {
+          isDeletedByAdmin = false;
+        }
+
+        if (!hasUrimhouse && !isDeletedByAdmin) {
+          const urimhouseProj = PROJECTS.find((p) => p.id === 'urimhouse-atelier');
+          if (urimhouseProj) {
+            const pgiIdx = loaded.findIndex((p) => p.id === 'pgi-mission');
+            const insertAt = pgiIdx >= 0 ? pgiIdx + 1 : Math.min(2, loaded.length);
+            loaded.splice(insertAt, 0, urimhouseProj);
+          }
+        }
+
         setProjects(loaded);
       },
       (error) => {
@@ -195,6 +220,51 @@ export default function App() {
       cancelled = true;
     };
   }, [authReady, isAdmin, currentUser, firestoreEmpty]);
+
+  // Guarded auto-sync for newly added urimhouse-atelier project into existing Firestore DB
+  useEffect(() => {
+    if (
+      !authReady ||
+      !isAdmin ||
+      !currentUser ||
+      !firestoreLoaded ||
+      firestoreEmpty ||
+      hasUrimhouseInFirestore
+    ) {
+      return;
+    }
+    let isDeletedByAdmin = false;
+    try {
+      isDeletedByAdmin = window.localStorage.getItem('urim_deleted_urimhouse_v1') === '1';
+    } catch {
+      isDeletedByAdmin = false;
+    }
+    if (isDeletedByAdmin || urimhouseSyncInFlightRef.current) return;
+
+    const urimhouseProj = PROJECTS.find((p) => p.id === 'urimhouse-atelier');
+    if (!urimhouseProj) return;
+
+    urimhouseSyncInFlightRef.current = true;
+    let cancelled = false;
+    const syncUrimhouse = async () => {
+      try {
+        await setDoc(
+          doc(db, 'projects', urimhouseProj.id),
+          toFirestoreProjectPayload(urimhouseProj, 2, currentUser.uid)
+        );
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Failed to sync urimhouse-atelier to Firestore:', error);
+        }
+      } finally {
+        urimhouseSyncInFlightRef.current = false;
+      }
+    };
+    void syncUrimhouse();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAdmin, currentUser, firestoreLoaded, firestoreEmpty, hasUrimhouseInFirestore]);
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get('project');
@@ -256,6 +326,13 @@ export default function App() {
       if (!currentUser || !isAdmin) return;
       const path = `projects/${id}`;
       try {
+        if (id === 'urimhouse-atelier') {
+          try {
+            window.localStorage.setItem('urim_deleted_urimhouse_v1', '1');
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
         await deleteDoc(doc(db, 'projects', id));
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);
@@ -304,6 +381,11 @@ export default function App() {
         );
       });
       await batch.commit();
+      try {
+        window.localStorage.removeItem('urim_deleted_urimhouse_v1');
+      } catch {
+        // Ignore storage restrictions
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'projects');
     }
@@ -448,7 +530,7 @@ export default function App() {
       {/* Top Navigation Bar — Strict 3-Zone Contract */}
       <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-6 md:h-16">
-          {/* Zone 1: Brand Wordmark */}
+          {/* Zone 1: Brand Circular Logo + Wordmark */}
           <a
             href="#top"
             onClick={(e) => {
@@ -457,9 +539,14 @@ export default function App() {
                 closeAdminPage();
               }
             }}
-            className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 md:text-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md"
+            className="inline-flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 md:text-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md"
           >
-            UrimDesign7
+            <img
+              src={resolveAssetUrl('/assets/aistudio/channels4_profile_e156bd9a.jpg')}
+              alt="우림 로고"
+              className="h-8 w-8 rounded-full border border-slate-200 bg-white object-cover shrink-0 shadow-xs md:h-9 md:w-9"
+            />
+            <span>UrimDesign7</span>
           </a>
 
           {/* Zone 2: 5 Single-line Text Links */}
@@ -1025,8 +1112,13 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-[#F1F5F9] py-12 text-slate-600">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-6 sm:flex-row sm:items-center">
           <div>
-            <div className="font-display text-base font-bold tracking-tight text-[#0F172A]">
-              UrimDesign7
+            <div className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-[#0F172A]">
+              <img
+                src={resolveAssetUrl('/assets/aistudio/channels4_profile_e156bd9a.jpg')}
+                alt="우림 로고"
+                className="h-7 w-7 rounded-full border border-slate-200 bg-white object-cover shrink-0"
+              />
+              <span>UrimDesign7</span>
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
               AI 1인 기업 · Web Site 기획 및 설계 · AI 서비스 · 홍보 마케팅 통합 쇼케이스
