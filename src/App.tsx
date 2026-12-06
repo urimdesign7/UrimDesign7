@@ -31,6 +31,7 @@ import {
   signOutAdmin,
 } from './lib/firebase';
 import { resolveAssetUrl } from './lib/assetUrl';
+import { recordSiteVisit } from './lib/analytics';
 import { ShowcaseCard } from './components/ShowcaseCard';
 import { ProjectModal } from './components/ProjectModal';
 import { AiServiceSection } from './components/AiServiceSection';
@@ -104,6 +105,10 @@ export default function App() {
 
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
+
+  useEffect(() => {
+    void recordSiteVisit();
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -616,27 +621,20 @@ export default function App() {
             </a>
           </nav>
 
-          {/* Zone 3: Primary CTA + YouTube Channel Icon + Admin Settings Icon */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={scrollToContact}
-              className="rounded-lg bg-[#1E40AF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              프로젝트 의뢰
-            </button>
+          {/* Zone 3: Boxed YouTube Channel Button + Boxed Admin Settings Button + Primary CTA */}
+          <div className="flex items-center gap-2 shrink-0">
             <a
               href="https://www.youtube.com/@urimdesign7"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="UrimDesign7 유튜브 채널"
               title="UrimDesign7 유튜브 채널"
-              className="inline-flex items-center justify-center p-1 text-[#FF0000] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#FF0000] transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] shrink-0"
             >
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
-                className="h-6 w-6 fill-current"
+                className="h-4 w-4 fill-current"
               >
                 <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
               </svg>
@@ -647,11 +645,20 @@ export default function App() {
               aria-label="프로젝트 관리 페이지"
               aria-pressed={isAdminView}
               title={isAdminView ? '쇼케이스로 돌아가기' : '프로젝트 관리 페이지'}
-              className={`inline-flex items-center justify-center p-1 transition-all hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] rounded-md shrink-0 cursor-pointer ${
-                isAdminView ? 'text-[#1E40AF]' : 'text-slate-600 hover:text-[#0F172A]'
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] shrink-0 cursor-pointer ${
+                isAdminView
+                  ? 'border-[#1E40AF] bg-[#F4F7FF] text-[#1E40AF]'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-[#0F172A]'
               }`}
             >
-              <Settings className="h-5 w-5" />
+              <Settings className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={scrollToContact}
+              className="inline-flex h-8 items-center justify-center rounded-lg bg-[#1E40AF] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              프로젝트 의뢰
             </button>
           </div>
         </div>
@@ -823,7 +830,7 @@ export default function App() {
               initial={{ x: '-50%' }}
               animate={{ x: ['-50%', '0%'] }}
               transition={{
-                duration: 36,
+                duration: 72,
                 ease: 'linear',
                 repeat: Infinity,
                 repeatType: 'loop',

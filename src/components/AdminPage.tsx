@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Check,
   CheckCircle2,
   Download,
   ImagePlus,
   Layers,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   RotateCcw,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, type ProjectCategory, type ProjectItem } from '../data/projects';
 import { resolveAssetUrl } from '../lib/assetUrl';
+import { AdminAnalyticsView } from './AdminAnalyticsView';
 
 const EDITABLE_CATEGORIES: Exclude<ProjectCategory, '전체'>[] = CATEGORIES.filter(
   (c): c is Exclude<ProjectCategory, '전체'> => c !== '전체'
@@ -123,6 +127,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   onSignOut,
   onBackToShowcase,
 }) => {
+  const [adminTab, setAdminTab] = useState<'projects' | 'analytics'>('projects');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(() => createEmptyForm());
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -311,21 +317,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Admin Subheader */}
       <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-6 md:flex-row md:items-center md:justify-between">
+        <div className="flex w-full flex-col gap-3 pl-6 pr-3 py-2.5 md:flex-row md:items-center md:justify-between lg:pr-4">
           <div>
             <button
               type="button"
               onClick={() => onBackToShowcase()}
-              className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E40AF] hover:underline underline-offset-4 cursor-pointer"
+              className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E40AF] hover:underline underline-offset-4 cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>쇼케이스로 돌아가기</span>
             </button>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] md:text-3xl">
-              구축 사례 관리
+              {adminTab === 'projects' ? '구축 사례 관리' : '접속 통계 · 유입 경로'}
             </h1>
             <p className="mt-1 text-xs text-slate-500 md:text-sm">
               등록된 프로젝트 총{' '}
@@ -338,56 +344,60 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={startNewProject}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E40AF] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>새 프로젝트 추가</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0F172A] transition-colors hover:border-slate-500 whitespace-nowrap cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>JSON 내보내기</span>
-            </button>
-
-            {confirmReset ? (
-              <div className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5">
-                <span className="text-xs font-medium text-red-700">초기 데이터로 복원할까요?</span>
+            {adminTab === 'projects' && (
+              <>
                 <button
                   type="button"
-                  onClick={async () => {
-                    await onResetDefaults();
-                    startNewProject();
-                    setConfirmReset(false);
-                    setStatusMessage('기본 프로젝트 목록으로 복원되었습니다.');
-                  }}
-                  className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
+                  onClick={startNewProject}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E40AF] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap cursor-pointer"
                 >
-                  확인
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>새 프로젝트 추가</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                  onClick={handleExportJson}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0F172A] transition-colors hover:border-slate-500 whitespace-nowrap cursor-pointer"
                 >
-                  취소
+                  <Download className="h-3.5 w-3.5" />
+                  <span>JSON 내보내기</span>
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-500 hover:text-[#0F172A] whitespace-nowrap cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>기본값 복원</span>
-              </button>
+
+                {confirmReset ? (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5">
+                    <span className="text-xs font-medium text-red-700">초기 데이터로 복원할까요?</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onResetDefaults();
+                        startNewProject();
+                        setConfirmReset(false);
+                        setStatusMessage('기본 프로젝트 목록으로 복원되었습니다.');
+                      }}
+                      className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
+                    >
+                      확인
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                    >
+                      취소
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-slate-500 hover:text-[#0F172A] whitespace-nowrap cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>기본값 복원</span>
+                  </button>
+                )}
+              </>
             )}
 
             <button
@@ -402,36 +412,147 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         </div>
       </div>
 
-      {/* Status Toast Banner */}
-      {statusMessage && (
-        <div className="mx-auto mt-5 max-w-6xl px-6">
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900"
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
-              <span>{statusMessage}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onBackToShowcase(editingId || undefined)}
-              className="inline-flex items-center gap-1 font-semibold text-emerald-800 underline underline-offset-4 hover:text-emerald-950 cursor-pointer"
-            >
-              <span>쇼케이스에서 확인</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main 2-Column Management Workspace */}
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-6 py-8 lg:grid-cols-12 lg:items-start">
-        {/* Left Column: Existing Projects Directory */}
-        <section
-          aria-label="등록된 프로젝트 목록"
-          className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
+      {/* Admin Shell: Flush-Left Navigation Sidebar + Main Workspace */}
+      <div className="flex w-full flex-1 flex-col lg:flex-row lg:items-stretch">
+        {/* Left Navigation Menu */}
+        <aside
+          aria-label="관리자 메뉴"
+          className={`w-full shrink-0 border-b border-slate-200 bg-white transition-[width] duration-200 lg:border-b-0 lg:border-r lg:border-slate-200 ${
+            sidebarCollapsed ? 'lg:w-14' : 'lg:w-60'
+          }`}
         >
+          <div
+            className={`px-2.5 py-2 lg:sticky lg:top-16 lg:py-2 ${
+              sidebarCollapsed ? 'lg:px-2' : 'lg:px-3'
+            }`}
+          >
+            <div
+              className={`mb-1.5 flex items-center py-0.5 ${
+                sidebarCollapsed ? 'justify-between px-3 lg:justify-center lg:px-0' : 'justify-between px-3'
+              }`}
+            >
+              <span
+                className={`text-[11px] font-semibold text-slate-400 ${
+                  sidebarCollapsed ? 'lg:hidden' : 'block'
+                }`}
+              >
+                관리자 메뉴
+              </span>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                aria-expanded={!sidebarCollapsed}
+                aria-label={sidebarCollapsed ? '관리자 메뉴 펼치기' : '관리자 메뉴 접기'}
+                title={sidebarCollapsed ? '관리자 메뉴 펼치기' : '관리자 메뉴 접기'}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] cursor-pointer"
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="h-3.5 w-3.5" />
+                ) : (
+                  <PanelLeftClose className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+
+            <nav
+              role="tablist"
+              aria-label="관리자 작업 영역 선택"
+              className={`${
+                sidebarCollapsed ? 'hidden lg:flex' : 'flex'
+              } flex-row gap-1.5 lg:flex-col`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminTab === 'projects'}
+                aria-label="구축 사례 관리"
+                title={sidebarCollapsed ? `구축 사례 관리 (${projects.length})` : undefined}
+                onClick={() => setAdminTab('projects')}
+                className={`flex flex-1 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer lg:flex-none ${
+                  sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'justify-between'
+                } ${
+                  adminTab === 'projects'
+                    ? 'bg-[#1E40AF] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Layers className="h-4 w-4 shrink-0" />
+                  <span className={sidebarCollapsed ? 'lg:hidden' : undefined}>
+                    구축 사례 관리
+                  </span>
+                </span>
+                <span
+                  className={`font-mono-tabular text-[11px] ${
+                    sidebarCollapsed ? 'lg:hidden' : ''
+                  } ${adminTab === 'projects' ? 'text-blue-100' : 'text-slate-400'}`}
+                >
+                  {projects.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminTab === 'analytics'}
+                aria-label="접속 통계 · 유입 경로"
+                title={sidebarCollapsed ? '접속 통계 · 유입 경로' : undefined}
+                onClick={() => setAdminTab('analytics')}
+                className={`flex flex-1 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer lg:flex-none ${
+                  sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'justify-between'
+                } ${
+                  adminTab === 'analytics'
+                    ? 'bg-[#1E40AF] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 shrink-0" />
+                  <span className={sidebarCollapsed ? 'lg:hidden' : undefined}>
+                    접속 통계 · 유입 경로
+                  </span>
+                </span>
+              </button>
+            </nav>
+          </div>
+        </aside>
+
+        {/* Right Main Content */}
+        <div className="min-w-0 flex-1 px-3 py-3 lg:px-4 lg:py-4">
+          {adminTab === 'analytics' ? (
+            <AdminAnalyticsView />
+          ) : (
+            <>
+              {/* Status Toast Banner */}
+              {statusMessage && (
+                <div className="mb-3">
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900"
+                  >
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                      <span>{statusMessage}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onBackToShowcase(editingId || undefined)}
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-800 underline underline-offset-4 hover:text-emerald-950 cursor-pointer"
+                    >
+                      <span>쇼케이스에서 확인</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Main 2-Column Management Workspace */}
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+                {/* Left Column: Existing Projects Directory */}
+                <section
+                  aria-label="등록된 프로젝트 목록"
+                  className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-5"
+                >
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="font-display text-base font-bold text-[#0F172A]">
               프로젝트 목록 ({filteredList.length})
@@ -590,7 +711,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         {/* Right Column: Add / Edit Form */}
         <section
           aria-label={isNewMode ? '새 프로젝트 추가 폼' : '프로젝트 수정 폼'}
-          className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 lg:col-span-7"
+          className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 xl:col-span-7"
         >
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
@@ -909,6 +1030,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           </form>
         </section>
+      </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

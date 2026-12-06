@@ -117,6 +117,114 @@
         }
       },
       "required": ["email", "role"]
+    },
+    "VisitLog": {
+      "title": "Site Visit & Referral Log",
+      "description": "Privacy-preserving visitor access and referral channel record written once per public session and readable only by verified administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique visit event ID",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local YYYY-MM-DD calendar key",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "hour": {
+          "type": "number",
+          "description": "Hour of day (0-23)"
+        },
+        "source": {
+          "type": "string",
+          "description": "Normalized traffic source channel",
+          "enum": [
+            "직접 유입",
+            "구글 검색",
+            "네이버 검색",
+            "유튜브",
+            "인스타그램",
+            "GitHub",
+            "카카오 · 메신저",
+            "AI Studio · 프리뷰",
+            "기타 외부 링크"
+          ]
+        },
+        "referrerHost": {
+          "type": "string",
+          "description": "Referring domain hostname or 'direct'",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "landingPath": {
+          "type": "string",
+          "description": "Sanitized landing pathname and hash",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "utmSource": {
+          "type": "string",
+          "description": "UTM source parameter or 'none'",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "utmMedium": {
+          "type": "string",
+          "description": "UTM medium parameter or 'none'",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "utmCampaign": {
+          "type": "string",
+          "description": "UTM campaign parameter or 'none'",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "deviceType": {
+          "type": "string",
+          "description": "Visitor device form factor",
+          "enum": ["desktop", "mobile", "tablet"]
+        },
+        "browser": {
+          "type": "string",
+          "description": "Detected browser family name",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "visitorHash": {
+          "type": "string",
+          "description": "Anonymous client-generated random identifier for unique visitor estimation",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of visit recording"
+        }
+      },
+      "required": [
+        "id",
+        "dateKey",
+        "hour",
+        "source",
+        "referrerHost",
+        "landingPath",
+        "utmSource",
+        "utmMedium",
+        "utmCampaign",
+        "deviceType",
+        "browser",
+        "visitorHash",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -127,6 +235,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Administrator allowlist collection; private to admins only."
+    },
+    "/visitLogs/{visitId}": {
+      "schema": { "$ref": "#/entities/VisitLog" },
+      "description": "Append-only site access & referral logs; public create with strict schema bounds, admin-only read/delete."
     }
   }
 }

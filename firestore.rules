@@ -91,6 +91,71 @@ service cloud.firestore {
         && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
+    function isValidTrafficSource(src) {
+      return src in [
+        '직접 유입',
+        '구글 검색',
+        '네이버 검색',
+        '유튜브',
+        '인스타그램',
+        'GitHub',
+        '카카오 · 메신저',
+        'AI Studio · 프리뷰',
+        '기타 외부 링크'
+      ];
+    }
+
+    function isValidVisitLog(data) {
+      return data.keys().hasAll([
+          'id',
+          'dateKey',
+          'hour',
+          'source',
+          'referrerHost',
+          'landingPath',
+          'utmSource',
+          'utmMedium',
+          'utmCampaign',
+          'deviceType',
+          'browser',
+          'visitorHash',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'dateKey',
+          'hour',
+          'source',
+          'referrerHost',
+          'landingPath',
+          'utmSource',
+          'utmMedium',
+          'utmCampaign',
+          'deviceType',
+          'browser',
+          'visitorHash',
+          'createdAt'
+        ])
+        && isValidId(data.id) && data.id.size() >= 8
+        && data.dateKey is string
+        && data.dateKey.size() == 10
+        && data.dateKey.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && data.hour is number && data.hour >= 0 && data.hour <= 23
+        && data.source is string && isValidTrafficSource(data.source)
+        && data.referrerHost is string && data.referrerHost.size() >= 1 && data.referrerHost.size() <= 160
+        && data.landingPath is string && data.landingPath.size() >= 1 && data.landingPath.size() <= 180
+        && data.utmSource is string && data.utmSource.size() >= 1 && data.utmSource.size() <= 80
+        && data.utmMedium is string && data.utmMedium.size() >= 1 && data.utmMedium.size() <= 80
+        && data.utmCampaign is string && data.utmCampaign.size() >= 1 && data.utmCampaign.size() <= 100
+        && data.deviceType is string && data.deviceType in ['desktop', 'mobile', 'tablet']
+        && data.browser is string && data.browser.size() >= 1 && data.browser.size() <= 40
+        && data.visitorHash is string
+        && data.visitorHash.size() >= 8
+        && data.visitorHash.size() <= 64
+        && data.visitorHash.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
     // Connection validation document
     match /test/connection {
       allow get: if true;
@@ -131,6 +196,17 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    // Site visit & referral analytics: public append-only create, admin-only read/delete
+    match /visitLogs/{visitId} {
+      allow get: if isValidId(visitId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(visitId)
+        && isValidVisitLog(incoming())
+        && incoming().id == visitId;
+      allow update: if false;
+      allow delete: if isValidId(visitId) && isAdmin();
     }
   }
 }
