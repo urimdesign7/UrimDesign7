@@ -156,6 +156,69 @@ service cloud.firestore {
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    function isValidInquiryTrackId(trackId) {
+      return trackId in ['plan', 'build', 'marketing', 'ai'];
+    }
+
+    function isValidInquiryTrackLabel(trackLabel) {
+      return trackLabel in ['기획 상담', '구축 상담', '홍보 상담', 'AI 서비스 상담'];
+    }
+
+    function isValidInquiryStatus(status) {
+      return status in ['신규 접수', '검토 중', '상담 진행', '계약 · 진행', '보류 · 완료'];
+    }
+
+    function isValidProjectInquiry(data) {
+      return data.keys().hasAll([
+          'id',
+          'trackId',
+          'trackLabel',
+          'recipient',
+          'scope',
+          'name',
+          'organization',
+          'email',
+          'message',
+          'status',
+          'adminMemo',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'trackId',
+          'trackLabel',
+          'recipient',
+          'scope',
+          'name',
+          'organization',
+          'email',
+          'message',
+          'status',
+          'adminMemo',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id) && data.id.size() >= 8
+        && data.trackId is string && isValidInquiryTrackId(data.trackId)
+        && data.trackLabel is string && isValidInquiryTrackLabel(data.trackLabel)
+        && data.recipient is string && data.recipient.size() >= 5 && data.recipient.size() <= 160
+        && data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 160
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.organization is string && data.organization.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 3000
+        && data.status is string && isValidInquiryStatus(data.status)
+        && data.adminMemo is string && data.adminMemo.size() <= 2000
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Connection validation document
     match /test/connection {
       allow get: if true;
@@ -207,6 +270,45 @@ service cloud.firestore {
         && incoming().id == visitId;
       allow update: if false;
       allow delete: if isValidId(visitId) && isAdmin();
+    }
+
+    // Project consultation inquiries (contains PII): public create locked to initial status, admin-only read/update/delete
+    match /projectInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId)
+        && isValidProjectInquiry(incoming())
+        && incoming().id == inquiryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == '신규 접수'
+            && incoming().adminMemo == ''
+            && !('updatedBy' in incoming())
+          ) || (
+            isAdmin()
+            && (!('updatedBy' in incoming()) || incoming().updatedBy == request.auth.uid)
+          )
+        );
+      allow update: if isAdmin()
+        && isValidId(inquiryId)
+        && isValidProjectInquiry(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminMemo',
+          'trackId',
+          'trackLabel',
+          'recipient',
+          'scope',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(inquiryId) && isAdmin();
     }
   }
 }

@@ -225,6 +225,106 @@
         "visitorHash",
         "createdAt"
       ]
+    },
+    "ProjectInquiry": {
+      "title": "Project Inquiry",
+      "description": "Client project consultation inquiry submitted from the public contact form and managed by verified administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique inquiry document ID",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "description": "Consultation track identifier",
+          "enum": ["plan", "build", "marketing", "ai"]
+        },
+        "trackLabel": {
+          "type": "string",
+          "description": "Consultation track display label",
+          "enum": ["기획 상담", "구축 상담", "홍보 상담", "AI 서비스 상담"]
+        },
+        "recipient": {
+          "type": "string",
+          "description": "Separated inbox routing email address",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "scope": {
+          "type": "string",
+          "description": "Selected service scope option",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "description": "Contact person name",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "organization": {
+          "type": "string",
+          "description": "Client company or institution name",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Reply email address",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "description": "Project inquiry body",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "status": {
+          "type": "string",
+          "description": "Admin workflow status",
+          "enum": ["신규 접수", "검토 중", "상담 진행", "계약 · 진행", "보류 · 완료"]
+        },
+        "adminMemo": {
+          "type": "string",
+          "description": "Internal administrator notes",
+          "maxLength": 2000
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the verified administrator who last updated this inquiry",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of inquiry submission"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification"
+        }
+      },
+      "required": [
+        "id",
+        "trackId",
+        "trackLabel",
+        "recipient",
+        "scope",
+        "name",
+        "organization",
+        "email",
+        "message",
+        "status",
+        "adminMemo",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -239,6 +339,10 @@
     "/visitLogs/{visitId}": {
       "schema": { "$ref": "#/entities/VisitLog" },
       "description": "Append-only site access & referral logs; public create with strict schema bounds, admin-only read/delete."
+    },
+    "/projectInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ProjectInquiry" },
+      "description": "Client project consultation inquiries containing PII; public create locked to initial status, admin-only read/update/delete."
     }
   }
 }

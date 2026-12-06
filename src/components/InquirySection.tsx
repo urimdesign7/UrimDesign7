@@ -1,71 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, Copy, ExternalLink, Mail } from 'lucide-react';
+import {
+  createProjectInquiry,
+  INQUIRY_TRACKS,
+  type InquiryTrackId,
+} from '../lib/inquiries';
 
-export type InquiryTrackId = 'plan' | 'build' | 'marketing' | 'ai';
-
-interface InquiryTrack {
-  id: InquiryTrackId;
-  label: string;
-  recipient: string;
-  subjectTag: string;
-  description: string;
-  options: string[];
-}
-
-const INQUIRY_TRACKS: InquiryTrack[] = [
-  {
-    id: 'plan',
-    label: '기획 상담',
-    recipient: 'urimdesign7+plan@gmail.com',
-    subjectTag: '[기획 상담]',
-    description: '정보구조(IA) 설계, 화면 기획서, 요구사항 분석 및 리뉴얼 전략',
-    options: [
-      '사이트 리뉴얼 및 기획·설계',
-      '신규 웹 서비스 정보구조(IA) 설계',
-      '요구사항 분석 · 베타테스트 · PMO',
-      '웹 구축 + AI 서비스 + 홍보 통합 기획',
-    ],
-  },
-  {
-    id: 'build',
-    label: '구축 상담',
-    recipient: 'urimdesign7+build@gmail.com',
-    subjectTag: '[구축 상담]',
-    description: 'React·Next.js 모던 풀스택, CMS, 공공·기업 플랫폼 및 MIS 개발',
-    options: [
-      'React · Next.js · TypeScript 모던 웹 구축',
-      'WordPress · 기업/대학 홈페이지 구축',
-      '그누보드5 · 포럼 및 커뮤니티 구축',
-      '공공 CMS · PaaS-TA · MIS 구축',
-    ],
-  },
-  {
-    id: 'marketing',
-    label: '홍보 상담',
-    recipient: 'urimdesign7+marketing@gmail.com',
-    subjectTag: '[홍보 상담]',
-    description: 'SEO 검색 최적화, AI 콘텐츠 브랜딩, 리드 퍼널 및 B2B PR',
-    options: [
-      '홍보 마케팅 · SEO & 검색 유입',
-      '홍보 마케팅 · AI 콘텐츠 & 브랜딩',
-      '홍보 마케팅 · 퍼포먼스 & 리드 퍼널',
-      '홍보 마케팅 · B2B PR & 뉴스레터',
-    ],
-  },
-  {
-    id: 'ai',
-    label: 'AI 서비스 상담',
-    recipient: 'urimdesign7+ai@gmail.com',
-    subjectTag: '[AI 서비스 상담]',
-    description: 'RAG 지식 챗봇, 업무 자동화 에이전트 및 AI 웹 MVP 개발',
-    options: [
-      'AI 서비스 · 맞춤형 챗봇 & RAG 구축',
-      'AI 서비스 · 업무 자동화 에이전트',
-      'AI 서비스 · AI 웹 서비스 MVP 개발',
-      'AI 서비스 · AI 콘텐츠 생성 시스템',
-    ],
-  },
-];
+export type { InquiryTrackId };
 
 interface InquirySectionProps {
   preselectedScope?: string;
@@ -79,7 +20,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [savedInquiryId, setSavedInquiryId] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const activeTrack = useMemo(
@@ -95,6 +38,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
       setTrackId(matchedTrack.id);
       setScope(preselectedScope);
       setSubmitted(false);
+      setSavedInquiryId('');
       setError('');
     }
   }, [preselectedScope]);
@@ -117,6 +61,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
       `[담당자명] ${name.trim()}`,
       `[기관·기업명] ${orgText}`,
       `[회신 이메일] ${email.trim()}`,
+      ...(savedInquiryId ? [`[접수 번호] ${savedInquiryId}`] : []),
       '',
       '[문의 내용]',
       message.trim(),
@@ -131,9 +76,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
     )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
     return { subject, body, mailtoUrl, gmailUrl };
-  }, [activeTrack, scope, name, organization, email, message]);
+  }, [activeTrack, scope, name, organization, email, message, savedInquiryId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -141,8 +86,16 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
       setError('담당자 성함을 입력해 주세요.');
       return;
     }
+    if (name.trim().length > 80) {
+      setError('담당자 성함은 80자 이내로 입력해 주세요.');
+      return;
+    }
+    if (organization.trim().length > 120) {
+      setError('기관 · 기업명은 120자 이내로 입력해 주세요.');
+      return;
+    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
+    if (!emailRegex.test(email.trim()) || email.trim().length > 160) {
       setError('올바른 이메일 주소를 입력해 주세요.');
       return;
     }
@@ -150,8 +103,28 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
       setError('프로젝트 개요나 희망 일정을 10자 이상 작성해 주세요.');
       return;
     }
+    if (message.trim().length > 3000) {
+      setError('문의 내용은 3,000자 이내로 작성해 주세요.');
+      return;
+    }
 
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      const inquiryId = await createProjectInquiry({
+        trackId: activeTrack.id,
+        scope,
+        name: name.trim(),
+        organization: organization.trim(),
+        email: email.trim(),
+        message: message.trim(),
+      });
+      setSavedInquiryId(inquiryId);
+      setSubmitted(true);
+    } catch {
+      setError('문의 접수 저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyPayload = async () => {
@@ -178,6 +151,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
     setMessage('');
     setError('');
     setSubmitted(false);
+    setSavedInquiryId('');
     setCopiedSummary(false);
   };
 
@@ -198,8 +172,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
             </h2>
             <p className="mb-8 text-sm leading-relaxed text-neutral-600 md:text-base">
               상담 성격에 따라 전용 수신 주소와 제목 말머리가 자동 분리되어{' '}
-              <span className="font-semibold text-[#0A0A0A]">urimdesign7@gmail.com</span>으로
-              누락 없이 깔끔하게 분류 수신됩니다.
+              <span className="font-semibold text-[#0A0A0A]">urimdesign7@gmail.com</span>과
+              관리자 의뢰함에 누락 없이 분류 접수됩니다.
             </p>
 
             {/* Routing Table */}
@@ -236,17 +210,24 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                   <div className="mb-5 text-center">
                     <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-700" />
                     <h3 className="font-display mb-1.5 text-xl font-bold text-[#0A0A0A]">
-                      {activeTrack.label} 요청이 준비되었습니다
+                      {activeTrack.label} 요청이 접수되었습니다
                     </h3>
                     <p className="text-xs text-neutral-500">
-                      아래 전용 분류 주소로 발송하면{' '}
-                      <strong className="text-neutral-800">urimdesign7@gmail.com</strong> 메일함에서
-                      자동 분리되어 접수됩니다.
+                      프로젝트 의뢰 내역이 안전하게 저장되었습니다. 필요 시 아래 버튼으로 메일
+                      발송도 함께 진행할 수 있습니다.
                     </p>
                   </div>
 
                   {/* Separated Routing Preview */}
                   <div className="mb-6 space-y-2.5 rounded-xl border border-neutral-200 bg-white p-4 text-xs">
+                    {savedInquiryId && (
+                      <div className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2">
+                        <span className="text-neutral-500">접수 번호</span>
+                        <span className="font-mono-tabular font-semibold text-emerald-700">
+                          {savedInquiryId}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2">
                       <span className="text-neutral-500">분류 수신처</span>
                       <span className="font-mono-tabular font-semibold text-[#1E40AF]">
@@ -260,7 +241,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                       </span>
                     </div>
                     <div>
-                      <div className="mb-1 text-neutral-500">발송 제목</div>
+                      <div className="mb-1 text-neutral-500">접수 제목</div>
                       <div className="font-medium text-neutral-900">{composedEmail.subject}</div>
                     </div>
                   </div>
@@ -366,6 +347,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                       <input
                         id="inquiry-name"
                         type="text"
+                        maxLength={80}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="홍길동"
@@ -382,6 +364,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                       <input
                         id="inquiry-org"
                         type="text"
+                        maxLength={120}
                         value={organization}
                         onChange={(e) => setOrganization(e.target.value)}
                         placeholder="수행처 또는 소속 기관"
@@ -401,6 +384,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                       <input
                         id="inquiry-email"
                         type="email"
+                        maxLength={160}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="name@company.com"
@@ -439,6 +423,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
                     <textarea
                       id="inquiry-message"
                       rows={4}
+                      maxLength={3000}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder={`${activeTrack.label}에 필요한 현재 사이트 URL, 희망 방향, 일정 등을 자유롭게 남겨주세요.`}
@@ -454,10 +439,13 @@ export const InquirySection: React.FC<InquirySectionProps> = ({ preselectedScope
 
                   <button
                     type="submit"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] whitespace-nowrap cursor-pointer"
+                    disabled={submitting}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-60 whitespace-nowrap cursor-pointer"
                   >
                     <span>
-                      {activeTrack.subjectTag} {activeTrack.label} 요청하기
+                      {submitting
+                        ? '의뢰 내용 접수 중...'
+                        : `${activeTrack.subjectTag} ${activeTrack.label} 요청하기`}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </button>

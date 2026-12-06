@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   ImagePlus,
+  Inbox,
   Layers,
   LogOut,
   PanelLeftClose,
@@ -21,7 +22,9 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, type ProjectCategory, type ProjectItem } from '../data/projects';
 import { resolveAssetUrl } from '../lib/assetUrl';
+import { fetchProjectInquiries } from '../lib/inquiries';
 import { AdminAnalyticsView } from './AdminAnalyticsView';
+import { AdminInquiriesView } from './AdminInquiriesView';
 
 const EDITABLE_CATEGORIES: Exclude<ProjectCategory, '전체'>[] = CATEGORIES.filter(
   (c): c is Exclude<ProjectCategory, '전체'> => c !== '전체'
@@ -127,8 +130,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   onSignOut,
   onBackToShowcase,
 }) => {
-  const [adminTab, setAdminTab] = useState<'projects' | 'analytics'>('projects');
+  const [adminTab, setAdminTab] = useState<'projects' | 'inquiries' | 'analytics'>('projects');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [inquirySummary, setInquirySummary] = useState<{ total: number; newCount: number }>({
+    total: 0,
+    newCount: 0,
+  });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(() => createEmptyForm());
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -141,6 +148,31 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
 
   const isNewMode = editingId === null;
+
+  useEffect(() => {
+    let active = true;
+    fetchProjectInquiries(200)
+      .then((rows) => {
+        if (!active) return;
+        setInquirySummary({
+          total: rows.length,
+          newCount: rows.filter((r) => r.status === '신규 접수').length,
+        });
+      })
+      .catch(() => {
+        // Ignore silent badge load failure; AdminInquiriesView surfaces errors explicitly
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleInquirySummaryChange = useCallback(
+    (summary: { total: number; newCount: number }) => {
+      setInquirySummary(summary);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!statusMessage) return;
@@ -331,11 +363,31 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <span>쇼케이스로 돌아가기</span>
             </button>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] md:text-3xl">
-              {adminTab === 'projects' ? '구축 사례 관리' : '접속 통계 · 유입 경로'}
+              {adminTab === 'projects'
+                ? '구축 사례 관리'
+                : adminTab === 'inquiries'
+                  ? '프로젝트 의뢰 관리'
+                  : '접속 통계 · 유입 경로'}
             </h1>
             <p className="mt-1 text-xs text-slate-500 md:text-sm">
-              등록된 프로젝트 총{' '}
-              <strong className="font-mono-tabular text-[#0F172A]">{projects.length}</strong>건
+              {adminTab === 'inquiries' ? (
+                <>
+                  접수된 의뢰 총{' '}
+                  <strong className="font-mono-tabular text-[#0F172A]">
+                    {inquirySummary.total}
+                  </strong>
+                  건 (신규{' '}
+                  <strong className="font-mono-tabular text-[#1E40AF]">
+                    {inquirySummary.newCount}
+                  </strong>
+                  건)
+                </>
+              ) : (
+                <>
+                  등록된 프로젝트 총{' '}
+                  <strong className="font-mono-tabular text-[#0F172A]">{projects.length}</strong>건
+                </>
+              )}
               <span aria-hidden="true" className="mx-2 text-slate-300">
                 ·
               </span>
@@ -494,6 +546,46 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <button
                 type="button"
                 role="tab"
+                aria-selected={adminTab === 'inquiries'}
+                aria-label="프로젝트 의뢰 관리"
+                title={
+                  sidebarCollapsed
+                    ? `프로젝트 의뢰 관리 (${inquirySummary.total})`
+                    : undefined
+                }
+                onClick={() => setAdminTab('inquiries')}
+                className={`flex flex-1 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer lg:flex-none ${
+                  sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'justify-between'
+                } ${
+                  adminTab === 'inquiries'
+                    ? 'bg-[#1E40AF] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Inbox className="h-4 w-4 shrink-0" />
+                  <span className={sidebarCollapsed ? 'lg:hidden' : undefined}>
+                    프로젝트 의뢰 관리
+                  </span>
+                </span>
+                <span
+                  className={`font-mono-tabular text-[11px] ${
+                    sidebarCollapsed ? 'lg:hidden' : ''
+                  } ${
+                    adminTab === 'inquiries'
+                      ? 'text-blue-100'
+                      : inquirySummary.newCount > 0
+                        ? 'font-bold text-[#1E40AF]'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {inquirySummary.total}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
                 aria-selected={adminTab === 'analytics'}
                 aria-label="접속 통계 · 유입 경로"
                 title={sidebarCollapsed ? '접속 통계 · 유입 경로' : undefined}
@@ -521,6 +613,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         <div className="min-w-0 flex-1 px-3 py-3 lg:px-4 lg:py-4">
           {adminTab === 'analytics' ? (
             <AdminAnalyticsView />
+          ) : adminTab === 'inquiries' ? (
+            <AdminInquiriesView onSummaryChange={handleInquirySummaryChange} />
           ) : (
             <>
               {/* Status Toast Banner */}
